@@ -18,12 +18,13 @@ struct ChatInvitationsView: View {
     func joinChat(_ chatId: UUID, invitation: ChatInvitationResponse) {
         Task {
             do {
-                let (signingPublicKey, _) = try await chatInvitationObserver.crypto.generateSigningKeyPair(for: chatId)
-                let (encryptionPublicKey, _) = try await chatInvitationObserver.crypto.generateEncryptionKeyPair(for: chatId)
+                // Reuses this chat's keys if a previous (or concurrent) join attempt already created them, so the
+                // public keys the server accepts always match the private keys in the Keychain.
+                let publicKeys = try await chatInvitationObserver.crypto.publicKeys(for: chatId)
                 let confirmation = ChatInvitationJoin(
                     id: invitation.id,
-                    signingKey: signingPublicKey,
-                    encryptionKey: encryptionPublicKey
+                    signingKey: publicKeys.signingKey,
+                    encryptionKey: publicKeys.encryptionKey
                 )
                 try await chatInvitationObserver.joinChat(chatId, confirmation: confirmation)
                 try await authentication.getCurrentUser()

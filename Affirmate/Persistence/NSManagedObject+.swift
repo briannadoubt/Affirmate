@@ -5,6 +5,7 @@
 //  Created by Bri on 10/24/22.
 //
 
+import AffirmateShared
 import CoreData
 
 extension NSManagedObjectContext {
@@ -36,5 +37,34 @@ extension NSManagedObjectContext {
     
     func doesNotExist<T: NSManagedObject>(_ object: T.Type, id: UUID) throws -> Bool {
         return try !exists(T.self, id: id)
+    }
+}
+
+extension NSManagedObjectContext {
+    
+    /// Insert or update a `Participant` (including its public keys) from the server's representation.
+    /// - Parameters:
+    ///   - participantContent: The participant content recieved from the server.
+    ///   - chat: The chat stored on the device with CoreData.
+    /// - Returns: The inserted or updated participant. The context is not saved.
+    @discardableResult
+    func upsertParticipant(from participantContent: ParticipantResponse, chat: Chat) throws -> Participant {
+        let participant = try entity(Participant.self, for: participantContent.id) ?? Participant(context: self)
+        participant.update(from: participantContent, chat: chat)
+        return participant
+    }
+}
+
+extension Participant {
+    
+    /// Copy the server's representation of a participant, including its current public keys, onto this object.
+    func update(from participantContent: ParticipantResponse, chat: Chat) {
+        id = participantContent.id
+        role = participantContent.role.rawValue
+        userId = participantContent.user.id
+        username = participantContent.user.username
+        signingKey = participantContent.signingKey
+        encryptionKey = participantContent.encryptionKey
+        self.chat = chat
     }
 }

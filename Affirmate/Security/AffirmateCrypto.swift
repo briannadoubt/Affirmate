@@ -19,12 +19,16 @@ enum EncryptionError: LocalizedError {
     case publicKeyNotFound
     case badUTF8Encoding
     case saltNotFound
+    case privateKeyVerificationFailed
 }
 
 enum DecryptionError: Error {
     case authenticationError
     case saltNotFound
     case privateKeyNotFound
+    /// The private key on this device does not correspond to the public key the server holds for us in this chat,
+    /// so messages addressed to us can never be decrypted with it.
+    case localKeyDoesNotMatchServer
     case senderSigningKeyDataNotFound
     case failedToBuildSealedMessage
 }
@@ -113,20 +117,75 @@ actor AffirmateCrypto {
         "keys.encryption." + chatId.uuidString
     }
     
+    /// Returns the public halves of this device's signing and encryption keys for a chat, generating and
+    /// persisting the private halves first if they don't exist yet.
+    ///
+    /// Use this (rather than generating fresh key pairs) whenever public keys are about to be uploaded for a chat.
+    /// It is idempotent: if the upload is retried, or two uploads race (e.g. a double-tapped "Join"), every
+    /// attempt sends the same public keys, so whichever request the server accepts matches the private keys in
+    /// the Keychain. Generating new pairs on every attempt overwrote the Keychain and could leave the server
+    /// holding a public key whose private half no longer existed anywhere, making every message addressed to
+    /// us in that chat undecryptable.
+    ///
+    /// The private keys are only ever returned from the Keychain after a successful, verified write, so a public
+    /// key is never handed out for upload unless its private half has been persisted.
+    ///
+    /// This method contains no suspension points, so the actor runs each call to completion before the next.
+    ///
+    /// - Parameter chatId: The chat the keys belong to.
+    /// - Returns: The raw public signing and encryption keys to upload to the server.
+    func publicKeys(for chatId: UUID) throws -> (signingKey: Data, encryptionKey: Data) {
+        // Read errors (e.g. the Keychain being unavailable) propagate rather than being treated as "missing":
+        // regenerating here would overwrite keys the server already knows about.
+        if let signingPrivateKey = try getPrivateSigningKey(for: chatId),
+           let encryptionPrivateKey = try getPrivateEncryptionKey(for: chatId) {
+            return (
+                signingKey: signingPrivateKey.publicKey.rawRepresentation,
+                encryptionKey: encryptionPrivateKey.publicKey.rawRepresentation
+            )
+        }
+        // At least one half is missing, so no usable pair has been published from this device: start fresh.
+        let signingPrivateKey = Curve25519.Signing.PrivateKey()
+        let encryptionPrivateKey = Curve25519.KeyAgreement.PrivateKey()
+        try persist(signingPrivateKey.rawRepresentation, account: signingKey(for: chatId))
+        try persist(encryptionPrivateKey.rawRepresentation, account: encryptionKey(for: chatId))
+        return (
+            signingKey: signingPrivateKey.publicKey.rawRepresentation,
+            encryptionKey: encryptionPrivateKey.publicKey.rawRepresentation
+        )
+    }
+    
     /// Store a given `Curve25519.Signing.PrivateKey` to the Keychain.
     /// - Parameters:
     ///   - privateKey: The `Curve25519.Signing.PrivateKey` to be stored.
     ///   - chatId: The chatId that references the relevant Chat. This is used for the key on the Keychain.
+    /// - Throws: `EncryptionError` if the key could not be written to, and read back from, the Keychain.
     func store(privateKey: Curve25519.Signing.PrivateKey, for chatId: UUID) async throws {
-        keychain[data: signingKey(for: chatId)] = privateKey.rawRepresentation
+        try persist(privateKey.rawRepresentation, account: signingKey(for: chatId))
     }
     
     /// Store a given `Curve25519.KeyAgreement.PrivateKey` to the Keychain.
     /// - Parameters:
     ///   - privateKey: The `Curve25519.KeyAgreement.PrivateKey` to be stored.
     ///   - chatId: The chatId that references the relevant Chat. This is used for the key on the Keychain.
+    /// - Throws: `EncryptionError` if the key could not be written to, and read back from, the Keychain.
     func store(privateKey: Curve25519.KeyAgreement.PrivateKey, for chatId: UUID) throws {
-        keychain[data: encryptionKey(for: chatId)] = privateKey.rawRepresentation
+        try persist(privateKey.rawRepresentation, account: encryptionKey(for: chatId))
+    }
+    
+    /// Write private key material to the Keychain and confirm it can be read back.
+    ///
+    /// Keychain failures must never be swallowed here: the caller uploads the matching public key, and a public
+    /// key without a stored private half makes every message encrypted to it permanently unreadable.
+    private func persist(_ data: Data, account: String) throws {
+        do {
+            try keychain.set(data, key: account)
+        } catch {
+            throw EncryptionError.unableToStorePrivateKey(error.localizedDescription)
+        }
+        guard try keychain.getData(account) == data else {
+            throw EncryptionError.privateKeyVerificationFailed
+        }
     }
     
     /// Fetch a stored `KeyAgreement` private key from the Keychain, using the `chatId` as reference.

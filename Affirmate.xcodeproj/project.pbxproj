@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1F2C0DE0000000000000001 /* ChatsObserverParticipantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F2C0DE0000000000000002 /* ChatsObserverParticipantTests.swift */; };
 		030BFDAC28A31D7700606B12 /* ChatActor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030BFDAB28A31D7700606B12 /* ChatActor.swift */; };
 		031FF1F328A08015008343CA /* ServerError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031FF1F228A08015008343CA /* ServerError.swift */; };
 		033A92C9292AF997001FCB1E /* AuthenticationObserverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 033A92C8292AF997001FCB1E /* AuthenticationObserverTests.swift */; };
@@ -177,6 +178,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A1F2C0DE0000000000000002 /* ChatsObserverParticipantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsObserverParticipantTests.swift; sourceTree = "<group>"; };
 		030BFDAB28A31D7700606B12 /* ChatActor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatActor.swift; sourceTree = "<group>"; };
 		031FF1F228A08015008343CA /* ServerError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerError.swift; sourceTree = "<group>"; };
 		033A92C8292AF997001FCB1E /* AuthenticationObserverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticationObserverTests.swift; sourceTree = "<group>"; };
@@ -536,6 +538,7 @@
 			isa = PBXGroup;
 			children = (
 				039777442903C6C300246260 /* Authentication */,
+				A1F2C0DE0000000000000003 /* Chat */,
 				039777472903C82C00246260 /* Security */,
 				0397774C29046E3A00246260 /* Network */,
 				0389BC9D286FAB2B00CBDC3B /* AffirmateAppTests.swift */,
@@ -579,6 +582,14 @@
 				033A92CC292AFED8001FCB1E /* MockAffirmateUserActor.swift */,
 			);
 			path = Authentication;
+			sourceTree = "<group>";
+		};
+		A1F2C0DE0000000000000003 /* Chat */ = {
+			isa = PBXGroup;
+			children = (
+				A1F2C0DE0000000000000002 /* ChatsObserverParticipantTests.swift */,
+			);
+			path = Chat;
 			sourceTree = "<group>";
 		};
 		039777472903C82C00246260 /* Security */ = {
@@ -897,6 +908,7 @@
 				03DEF175292D45A1009AA00E /* AuthenticationActorTests.swift in Sources */,
 				033A92CB292AFA9A001FCB1E /* MockAuthenticationActor.swift in Sources */,
 				0397774B2903CE8300246260 /* AffirmateCryptoTests.swift in Sources */,
+				A1F2C0DE0000000000000001 /* ChatsObserverParticipantTests.swift in Sources */,
 				039777412903BDC200246260 /* AppDelegateTests.swift in Sources */,
 				039777522904713800246260 /* MockURLProtocol.swift in Sources */,
 				039777492903C83700246260 /* AffirmateKeychainTests.swift in Sources */,
