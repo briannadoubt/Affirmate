@@ -8,7 +8,7 @@
 import SwiftUI
 
 public struct MessageBubbleShape: Shape {
-    public func path(in rect: CGRect) -> Path {
+    nonisolated public func path(in rect: CGRect) -> Path {
         
         var path = Path()
         
