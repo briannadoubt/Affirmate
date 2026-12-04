@@ -103,6 +103,14 @@ class ChatObserver: @MainActor WebSocketObserver {
         guard let ourPrivateKey = try await crypto.getPrivateEncryptionKey(for: chatId) else {
             throw DecryptionError.privateKeyNotFound
         }
+        if let recipient = message.recipient,
+           recipient.userId == currentUserId,
+           let recipientEncryptionKey = recipient.encryptionKey,
+           recipientEncryptionKey != ourPrivateKey.publicKey.rawRepresentation {
+            // The message was encrypted to a public key we don't hold the private half of. Report that precisely
+            // instead of as a generic authentication failure.
+            throw DecryptionError.localKeyDoesNotMatchServer
+        }
         guard let ephemeralPublicKeyData = message.ephemeralPublicKeyData, let ciphertext = message.ciphertext, let signature = message.signature else {
             throw DecryptionError.failedToBuildSealedMessage
         }
@@ -203,17 +211,14 @@ private extension ChatObserver {
                 }
                 message.chat = chat
 
-                guard let participants = chat.participants as? Set<Participant> else {
+                guard chat.participants is Set<Participant> else {
                     throw ChatError.chatWithNoOtherParticipants
                 }
 
-                if let sender = participants.first(where: { $0.id == messageContent.sender.id }) {
-                    message.sender = sender
-                }
-
-                if let recipient = participants.first(where: { $0.id == messageContent.recipient.id}) {
-                    message.recipient = recipient
-                }
+                // Store the sender and recipient from the message itself (it carries their current public keys),
+                // so a message from a participant who joined after our last chat fetch can still be verified.
+                message.sender = try managedObjectContext.upsertParticipant(from: messageContent.sender, chat: chat)
+                message.recipient = try managedObjectContext.upsertParticipant(from: messageContent.recipient, chat: chat)
 
                 try managedObjectContext.save()
             }

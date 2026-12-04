@@ -118,4 +118,90 @@ final class AffirmateCryptoTests: XCTestCase {
         
         XCTAssertEqual(decryptedText, messageText)
     }
+    
+    // MARK: - Key provisioning (issue #2)
+    
+    func test_publicKeys_persistsPrivateKeysMatchingReturnedPublicKeys() async throws {
+        let publicKeys = try await crypto.publicKeys(for: chatId)
+        let signingPrivateKey = try await XCTUnwrapAsync(await crypto.getPrivateSigningKey(for: chatId))
+        let encryptionPrivateKey = try await XCTUnwrapAsync(await crypto.getPrivateEncryptionKey(for: chatId))
+        XCTAssertEqual(signingPrivateKey.publicKey.rawRepresentation, publicKeys.signingKey)
+        XCTAssertEqual(encryptionPrivateKey.publicKey.rawRepresentation, publicKeys.encryptionKey)
+    }
+    
+    func test_publicKeys_whenRetried_returnsSameKeys() async throws {
+        let first = try await crypto.publicKeys(for: chatId)
+        let second = try await crypto.publicKeys(for: chatId)
+        XCTAssertEqual(first.signingKey, second.signingKey)
+        XCTAssertEqual(first.encryptionKey, second.encryptionKey)
+    }
+    
+    func test_publicKeys_whenCalledConcurrently_allMatchKeychain() async throws {
+        // Simulates a double-tapped "Join": whichever upload the server accepts must match the Keychain.
+        let crypto = try XCTUnwrap(self.crypto)
+        let chatId = self.chatId
+        let results = try await withThrowingTaskGroup(of: Data.self) { group in
+            for _ in 0..<8 {
+                group.addTask { try await crypto.publicKeys(for: chatId).encryptionKey }
+            }
+            return try await group.reduce(into: [Data]()) { $0.append($1) }
+        }
+        let stored = try await XCTUnwrapAsync(await crypto.getPrivateEncryptionKey(for: chatId))
+        XCTAssertEqual(Set(results), [stored.publicKey.rawRepresentation])
+    }
+    
+    func test_publicKeys_whenOnlyOneHalfStored_regeneratesBoth() async throws {
+        let orphanedSigningKey = Curve25519.Signing.PrivateKey()
+        try await crypto.store(privateKey: orphanedSigningKey, for: chatId)
+        let publicKeys = try await crypto.publicKeys(for: chatId)
+        XCTAssertNotEqual(publicKeys.signingKey, orphanedSigningKey.publicKey.rawRepresentation)
+        let signingPrivateKey = try await XCTUnwrapAsync(await crypto.getPrivateSigningKey(for: chatId))
+        let encryptionPrivateKey = try await XCTUnwrapAsync(await crypto.getPrivateEncryptionKey(for: chatId))
+        XCTAssertEqual(signingPrivateKey.publicKey.rawRepresentation, publicKeys.signingKey)
+        XCTAssertEqual(encryptionPrivateKey.publicKey.rawRepresentation, publicKeys.encryptionKey)
+    }
+    
+    func test_publicKeys_keysAreScopedPerChat() async throws {
+        let first = try await crypto.publicKeys(for: chatId)
+        let second = try await crypto.publicKeys(for: UUID())
+        XCTAssertNotEqual(first.signingKey, second.signingKey)
+        XCTAssertNotEqual(first.encryptionKey, second.encryptionKey)
+    }
+    
+    func test_publicKeys_whenKeychainWriteFails_throwsInsteadOfReturningKeys() async throws {
+        // An access group this process isn't entitled to makes every Keychain write fail.
+        let unwritableKeychain = Keychain(accessGroup: "invalid.affirmate.tests.\(UUID().uuidString)")
+        if (try? unwritableKeychain.set(Data([1]), key: "probe")) != nil {
+            try? unwritableKeychain.remove("probe")
+            throw XCTSkip("This environment does not enforce keychain access groups.")
+        }
+        let crypto = AffirmateCrypto(keychain: unwritableKeychain)
+        let chatId = self.chatId
+        // Public keys must never be handed out for upload when the private halves can't be stored.
+        await XCTAssertThrowsErrorAsync(try await crypto.publicKeys(for: chatId))
+    }
+    
+    func test_generateEncryptionKeyPair_whenKeychainWriteFails_throws() async throws {
+        let unwritableKeychain = Keychain(accessGroup: "invalid.affirmate.tests.\(UUID().uuidString)")
+        if (try? unwritableKeychain.set(Data([1]), key: "probe")) != nil {
+            try? unwritableKeychain.remove("probe")
+            throw XCTSkip("This environment does not enforce keychain access groups.")
+        }
+        let crypto = AffirmateCrypto(keychain: unwritableKeychain)
+        let chatId = self.chatId
+        await XCTAssertThrowsErrorAsync(try await crypto.generateEncryptionKeyPair(for: chatId))
+        await XCTAssertThrowsErrorAsync(try await crypto.generateSigningKeyPair(for: chatId))
+    }
+}
+
+private func XCTUnwrapAsync<T>(_ expression: @autoclosure () async throws -> T?, file: StaticString = #filePath, line: UInt = #line) async throws -> T {
+    let value = try await expression()
+    return try XCTUnwrap(value, file: file, line: line)
+}
+
+private func XCTAssertThrowsErrorAsync<T>(_ expression: @autoclosure () async throws -> T, file: StaticString = #filePath, line: UInt = #line) async {
+    do {
+        _ = try await expression()
+        XCTFail("Expected an error to be thrown", file: file, line: line)
+    } catch { }
 }

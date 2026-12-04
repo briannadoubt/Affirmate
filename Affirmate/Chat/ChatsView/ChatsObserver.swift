@@ -114,19 +114,7 @@ final class ChatsObserver {
     ///   - participantContent: The participant content recieved from the server.
     ///   - chat: The chat stored on the device with CoreData.
     func store(participantContent: ParticipantResponse, chat: Chat) throws {
-        var participant: Participant
-        
-        if try self.managedObjectContext.doesNotExist(Participant.self, id: participantContent.id) {
-            participant = Participant(context: managedObjectContext)
-        } else {
-            guard let unwrappedParticipant = try managedObjectContext.entity(Participant.self, for: participantContent.id) else {
-                throw ChatError.participantIdNotFound
-            }
-            participant = unwrappedParticipant
-        }
-        
-        self.update(&participant, from: participantContent, chat: chat)
-        
+        try managedObjectContext.upsertParticipant(from: participantContent, chat: chat)
         try managedObjectContext.save()
     }
     
@@ -148,14 +136,11 @@ final class ChatsObserver {
         
         update(message: &message, from: messageContent, chat: chat)
 
-        if let participants = chat.participants as? Set<Participant> {
-            if let sender = participants.first(where: { $0.id == messageContent.sender.id }) {
-                message.sender = sender
-            }
-            if let recipient = participants.first(where: { $0.id == messageContent.recipient.id}) {
-                message.recipient = recipient
-            }
-        }
+        // The message carries the server's current view of both participants (including their public keys), so
+        // store them rather than relying on the participant list having been refreshed first. Otherwise a message
+        // from someone who joined after our last fetch has no sender, and therefore no signing key to verify with.
+        message.sender = try managedObjectContext.upsertParticipant(from: messageContent.sender, chat: chat)
+        message.recipient = try managedObjectContext.upsertParticipant(from: messageContent.recipient, chat: chat)
 
         try managedObjectContext.save()
 
@@ -173,13 +158,7 @@ final class ChatsObserver {
     ///   - participantContent: The participant content recieved from the server.
     ///   - chat: The chat stored on the device with CoreData.
     func update(_ participant: inout Participant, from participantContent: ParticipantResponse, chat: Chat) {
-        participant.id = participantContent.id
-        participant.role = participantContent.role.rawValue
-        participant.userId = participantContent.user.id
-        participant.username = participantContent.user.username
-        participant.signingKey = participantContent.signingKey
-        participant.encryptionKey = participantContent.encryptionKey
-        participant.chat = chat
+        participant.update(from: participantContent, chat: chat)
     }
     
     /// Update a chat with the content from the server
@@ -221,15 +200,14 @@ final class ChatsObserver {
             )
         }
         let chatId = UUID()
-        let (signingPublicKey, _) = try await crypto.generateSigningKeyPair(for: chatId)
-        let (encryptionPublicKey, _) = try await crypto.generateEncryptionKeyPair(for: chatId)
+        let publicKeys = try await crypto.publicKeys(for: chatId)
         let salt = try await crypto.generateSalt()
         let createChat = ChatCreate(
             id: chatId,
             name: name,
             participants: participantsCreate,
-            signingKey: signingPublicKey,
-            encryptionKey: encryptionPublicKey,
+            signingKey: publicKeys.signingKey,
+            encryptionKey: publicKeys.encryptionKey,
             salt: salt
         )
         print(createChat)
