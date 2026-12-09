@@ -1,6 +1,7 @@
 import Containerization
 import ContainerizationOCI
 import ContainerizationOS
+import ContainerizationExtras
 import Foundation
 import Logging
 import Vapor
@@ -264,7 +265,10 @@ public actor ContainerizedServerService {
             config.mounts.append(contentsOf: configSnapshot.mounts.map { $0.asMount() })
 
             if let ip = configSnapshot.ipAddress {
-                let interface = NATInterface(address: ip, gateway: configSnapshot.gateway)
+                let interface = NATInterface(
+                    ipv4Address: try CIDRv4(ip),
+                    ipv4Gateway: try configSnapshot.gateway.map { try IPv4Address($0) }
+                )
                 config.interfaces.append(interface)
             }
 
@@ -313,10 +317,10 @@ public actor ContainerizedServerService {
         }
     }
 
-    private func createNetwork() async throws -> (any ContainerManager.Network)? {
+    private func createNetwork() async throws -> (any Network)? {
         guard let subnet = configuration.vmnetSubnet else { return nil }
-        if #available(macOS 15.0, *) {
-            return try ContainerManager.VmnetNetwork(subnet: subnet)
+        if #available(macOS 26.0, *) {
+            return try VmnetNetwork(subnet: CIDRv4(subnet))
         } else {
             logger.warning("vmnet networking requested but unavailable on this macOS version")
             return nil
