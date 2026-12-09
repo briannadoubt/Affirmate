@@ -35,6 +35,7 @@ let package = Package(
                 .product(name: "Containerization", package: "containerization"),
                 .product(name: "ContainerizationOCI", package: "containerization"),
                 .product(name: "ContainerizationOS", package: "containerization"),
+                .product(name: "ContainerizationExtras", package: "containerization"),
             ],
             swiftSettings: [
                 // Enable better optimizations when building in Release configuration. Despite the use of

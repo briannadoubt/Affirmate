@@ -91,7 +91,7 @@ Additional knobs are available through environment variables:
 - `AFFIRMATE_CONTAINER_ROOTFS_MB` (default `4096`) — size of the writable root filesystem in MiB.
 - `AFFIRMATE_CONTAINER_CPUS` / `AFFIRMATE_CONTAINER_MEMORY_MB` — CPU and memory limits for the virtual machine.
 - `AFFIRMATE_CONTAINER_MOUNTS` — semicolon separated `hostPath:containerPath[:options]` entries to share extra directories; options can include `ro` for read-only.
-- `AFFIRMATE_CONTAINER_NAMESERVERS`, `AFFIRMATE_CONTAINER_IP`, and `AFFIRMATE_CONTAINER_GATEWAY` — optional networking overrides.
+- `AFFIRMATE_CONTAINER_NAMESERVERS`, `AFFIRMATE_CONTAINER_IP` (CIDR, e.g. `192.168.64.3/24`), and `AFFIRMATE_CONTAINER_GATEWAY` (IPv4 address) — optional networking overrides. `AFFIRMATE_CONTAINER_VMNET_SUBNET` needs macOS 26.
 - `AFFIRMATE_CONTAINER_STATE_ROOT` — custom path for container state and cached image layers.
 
 Unset `AFFIRMATE_CONTAINERIZE` to return to the standard macOS-hosted Vapor server.
